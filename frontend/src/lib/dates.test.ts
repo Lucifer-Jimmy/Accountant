@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { formatDateTime, formatDay, formatDayOf } from "@/lib/dates"
+import { currentPeriod, formatDateTime, formatDay, formatDayOf } from "@/lib/dates"
 
 const now = new Date(2026, 10, 23, 12)
 
@@ -38,5 +38,13 @@ describe("formatDateTime", () => {
 
   it("passes an unrecognized value through", () => {
     expect(formatDateTime("bad", now)).toBe("bad")
+  })
+})
+
+describe("currentPeriod", () => {
+  it("writes the month in local time", () => {
+    expect(currentPeriod(new Date(2026, 0, 9))).toBe("2026-01")
+    expect(currentPeriod(new Date(2026, 10, 30))).toBe("2026-11")
+    expect(currentPeriod(new Date(2026, 11, 31))).toBe("2026-12")
   })
 })

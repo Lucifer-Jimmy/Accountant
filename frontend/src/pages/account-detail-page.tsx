@@ -1,10 +1,13 @@
 import { useMemo, useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useParams } from "react-router"
-import { ArrowLeft } from "lucide-react"
+import { toast } from "sonner"
+import { ArrowLeft, Pencil } from "lucide-react"
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
 
-import { Service as LedgerService } from "@bindings/accountant/internal/ledger"
+import { Service as LedgerService, type AccountInput } from "@bindings/accountant/internal/ledger"
+import { AccountDialog } from "@/components/account-dialog"
+import { KpiCard } from "@/components/kpi-card"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer } from "@/components/ui/chart"
@@ -18,6 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { inputOf } from "@/lib/account-input"
 import { errorMessage } from "@/lib/errors"
 import {
   accountTypeLabel,
@@ -28,7 +32,7 @@ import {
   valueSourceLabel,
 } from "@/lib/labels"
 import { formatCNY, formatMoney, formatPeriod, formatSignedCNY } from "@/lib/money"
-import { chartConfig, paddedDomain, wanTick } from "@/lib/chart"
+import { barAxisTick, chartConfig, niceAxis } from "@/lib/chart"
 import { displayAccountNo } from "@/lib/mask"
 import { cn } from "@/lib/utils"
 import { ChartHover } from "@/components/chart-frame"
@@ -41,11 +45,23 @@ import { ChartHover } from "@/components/chart-frame"
 export function AccountDetailPage() {
   const params = useParams()
   const id = Number(params.accountId ?? 0)
+  const queryClient = useQueryClient()
   const [showAll, setShowAll] = useState(false)
+  const [editing, setEditing] = useState<AccountInput | null>(null)
   const detail = useQuery({
     queryKey: ["account-detail", id],
     queryFn: () => LedgerService.AccountDetail(id),
     enabled: id > 0,
+  })
+
+  const save = useMutation({
+    mutationFn: (input: AccountInput) => LedgerService.UpdateAccount(input),
+    onSuccess: () => {
+      toast.success("账户已更新")
+      setEditing(null)
+      void queryClient.invalidateQueries()
+    },
+    onError: (error) => toast.error(errorMessage(error)),
   })
 
   const data = detail.data
@@ -66,8 +82,15 @@ export function AccountDetailPage() {
   )
 
   // The axis follows the balance instead of starting at zero, so a small month
-  // on a large account still shows its shape.
-  const balanceDomain = useMemo(() => paddedDomain(trend.map((point) => point.balance)), [trend])
+  // on a large account still shows its shape; the ticks land on round values.
+  const balanceAxis = useMemo(
+    () =>
+      niceAxis(
+        trend.map((point) => point.balance),
+        { margin: 0.06 },
+      ),
+    [trend],
+  )
 
   const accountType = data?.account.accountType ?? ""
   const foreign = data !== undefined && data.account.currency !== "CNY"
@@ -114,6 +137,11 @@ export function AccountDetailPage() {
             </PageDescription>
           </div>
         </div>
+        {data ? (
+          <Button variant="outline" size="sm" onClick={() => setEditing(inputOf(data.account))}>
+            <Pencil /> 修改账户
+          </Button>
+        ) : null}
       </PageHeader>
 
       {detail.isLoading ? <Skeleton className="h-32 w-full" /> : null}
@@ -142,17 +170,17 @@ export function AccountDetailPage() {
                   : "",
             )}
           >
-            <Kpi label="当前余额" value={formatCNY(data.currentCny)} />
-            <Kpi
+            <KpiCard label="当前余额" value={formatCNY(data.currentCny)} />
+            <KpiCard
               label="累计变化"
               value={data.hasChange ? formatSignedCNY(data.changeCny) : "—"}
               tone={data.hasChange ? newsTone(data.changeCny, liability) : undefined}
             />
             {showContribution ? (
-              <Kpi label="累计净投入" value={formatCNY(data.totalContributionCny)} />
+              <KpiCard label="累计净投入" value={formatCNY(data.totalContributionCny)} />
             ) : null}
             {showGain ? (
-              <Kpi
+              <KpiCard
                 label="累计收益"
                 value={formatSignedCNY(data.totalGainCny)}
                 tone={newsTone(data.totalGainCny, false)}
@@ -182,10 +210,11 @@ export function AccountDetailPage() {
                   <YAxis
                     tickLine={false}
                     axisLine={false}
-                    tickFormatter={wanTick}
-                    domain={balanceDomain}
-                    tickCount={5}
-                    width={62}
+                    tickFormatter={barAxisTick(balanceAxis)}
+                    domain={balanceAxis.domain}
+                    ticks={balanceAxis.ticks}
+                    interval={0}
+                    width={64}
                   />
                   <ChartHover />
                   <Area
@@ -237,8 +266,14 @@ export function AccountDetailPage() {
                       <TableCell className="num">
                         {formatMoney(month.balance, data.account.currency)}
                       </TableCell>
-                      <TableCell className="num text-muted-foreground">
-                        {month.hasPrev ? formatSignedCNY(month.change) : "—"}
+                      <TableCell className="num">
+                        {month.hasPrev ? (
+                          <span className={toneClass(newsTone(month.change, liability))}>
+                            {formatSignedCNY(month.change)}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
                       </TableCell>
                       {showContribution ? (
                         <TableCell className="num text-muted-foreground">
@@ -248,18 +283,26 @@ export function AccountDetailPage() {
                         </TableCell>
                       ) : null}
                       {showGain ? (
-                        <TableCell className="num text-muted-foreground">
-                          {month.gainCny ? formatSignedCNY(month.gainCny) : "—"}
-                          {/* Without a net contribution the whole change counts
-                              as gain, money moved in included. */}
-                          {month.gainCny !== 0 && showContribution && !month.hasNetContribution ? (
-                            <span
-                              className="ml-1 text-xs"
-                              title="这个月没填净投入，转进来的钱也算在收益里"
-                            >
-                              含转入
-                            </span>
-                          ) : null}
+                        <TableCell className="num">
+                          {month.gainCny !== 0 ? (
+                            <>
+                              <span className={toneClass(newsTone(month.gainCny, false))}>
+                                {formatSignedCNY(month.gainCny)}
+                              </span>
+                              {/* Without a net contribution the whole change counts
+                                  as gain, money moved in included. */}
+                              {showContribution && !month.hasNetContribution ? (
+                                <span
+                                  className="text-muted-foreground ml-1 text-xs"
+                                  title="这个月没填净投入，转进来的钱也算在收益里"
+                                >
+                                  含转入
+                                </span>
+                              ) : null}
+                            </>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
                         </TableCell>
                       ) : null}
                       {foreign ? (
@@ -278,36 +321,14 @@ export function AccountDetailPage() {
           </Card>
         </div>
       ) : null}
-    </div>
-  )
-}
 
-function Kpi({
-  label,
-  value,
-  tone,
-}: {
-  label: string
-  value: string
-  tone?: "positive" | "negative"
-}) {
-  return (
-    <Card className="py-4">
-      <CardContent className="px-4">
-        <p className="text-muted-foreground text-xs">{label}</p>
-        <p
-          className={
-            tone === "positive"
-              ? "text-positive mt-1 text-lg font-semibold select-text"
-              : tone === "negative"
-                ? "text-negative mt-1 text-lg font-semibold select-text"
-                : "mt-1 text-lg font-semibold select-text"
-          }
-        >
-          {value}
-        </p>
-      </CardContent>
-    </Card>
+      <AccountDialog
+        draft={editing}
+        saving={save.isPending}
+        onClose={() => setEditing(null)}
+        onSave={(input) => save.mutate(input)}
+      />
+    </div>
   )
 }
 
@@ -320,6 +341,15 @@ function newsTone(value: number, liability: boolean): "positive" | "negative" | 
     return undefined
   }
   return (liability ? value < 0 : value > 0) ? "positive" : "negative"
+}
+
+/** toneClass colours a figure by its tone, or leaves it muted when there is none. */
+function toneClass(tone: "positive" | "negative" | undefined): string {
+  return tone === "positive"
+    ? "text-positive"
+    : tone === "negative"
+      ? "text-negative"
+      : "text-muted-foreground"
 }
 
 /**

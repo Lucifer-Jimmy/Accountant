@@ -7,11 +7,12 @@ import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, XAxis, YAxis } fro
 import { Service as WeeklyService } from "@bindings/accountant/internal/weekly"
 import type { Account, Entry, Report, WeekRow } from "@bindings/accountant/internal/weekly"
 import { ChartCard, ChartHover, ChartLegend } from "@/components/chart-frame"
+import { KpiCard } from "@/components/kpi-card"
 import { chartConfig, paddedDomain } from "@/lib/chart"
 import { MoneyInput } from "@/components/money-input"
 import { WeekPicker } from "@/components/week-picker"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer } from "@/components/ui/chart"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -104,6 +105,7 @@ export function InvestmentPage() {
 
   const data = report.data
   const accounts = useMemo(() => data?.accounts ?? [], [data])
+  const filledCount = accounts.filter((entry) => entry.row.hasEntry).length
 
   return (
     <div>
@@ -113,6 +115,21 @@ export function InvestmentPage() {
           <PageDescription>每周记转入、转出和收益，其余自动算</PageDescription>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            value={range}
+            onValueChange={(value) => value && setRange(value)}
+            aria-label="统计区间"
+            className="mr-1.5"
+          >
+            {RANGES.map((entry) => (
+              <ToggleGroupItem key={entry.key} value={entry.key} className="px-2.5 text-xs">
+                {entry.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
           <Button variant="outline" size="sm" onClick={() => setSyncing(true)}>
             <Download /> 从账户同步
           </Button>
@@ -131,26 +148,87 @@ export function InvestmentPage() {
       ) : null}
 
       <div className="mt-4 grid gap-4">
+        {data?.hasAny ? (
+          <>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <KpiCard
+                label="累积收益"
+                value={formatCNY(data.totals.gain)}
+                tone={toneOf(data.totals.gain)}
+              />
+              <KpiCard
+                label="资金加权收益率"
+                value={
+                  data.returns.hasMoneyWeighted
+                    ? formatBPPercent(data.returns.moneyWeightedBp, 2)
+                    : "—"
+                }
+                tone={toneOf(data.returns.moneyWeightedBp)}
+              />
+              <KpiCard
+                label="年化收益率"
+                hint={
+                  data.returns.hasXirr
+                    ? `从 ${formatDay(data.returns.xirrFrom)} 起算，不随上方区间变化`
+                    : undefined
+                }
+                value={
+                  data.returns.hasXirr
+                    ? formatBPPercent(data.returns.xirrBp, 2)
+                    : data.returns.xirrNote || "—"
+                }
+                tone={toneOf(data.returns.xirrBp)}
+              />
+              <KpiCard
+                label="记录周数"
+                value={`${data.totals.weeks} 周`}
+                note={
+                  data.rangeFrom && data.rangeTo
+                    ? weeksLabel(data.rangeFrom, data.rangeTo)
+                    : undefined
+                }
+              />
+            </div>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>区间金额</CardTitle>
+              </CardHeader>
+              <CardContent className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-5">
+                <Figure label="期初金额" value={formatCNY(data.totals.opening)} />
+                <Figure label="总资产" value={formatCNY(data.totals.closing)} />
+                <Figure label="资金投入" value={formatCNY(data.totals.inflow)} />
+                <Figure label="资金转出" value={formatCNY(data.totals.outflow)} />
+                <Figure label="净投入" value={formatCNY(data.totals.netInflow)} />
+                {(data.excludedAccounts ?? []).length > 0 ? (
+                  <p className="text-muted-foreground col-span-2 mt-1 text-xs md:col-span-5">
+                    合计不含：{(data.excludedAccounts ?? []).join("、")}
+                  </p>
+                ) : null}
+              </CardContent>
+            </Card>
+          </>
+        ) : null}
+
         <Card>
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <CardTitle>每周明细</CardTitle>
-              <div className="flex items-center gap-2">
-                <WeekStepper week={reportWeek} onChange={setWeek} disabled={!current.data} />
-                <ToggleGroup
-                  type="single"
-                  variant="outline"
-                  size="sm"
-                  value={range}
-                  onValueChange={(value) => value && setRange(value)}
-                >
-                  {RANGES.map((entry) => (
-                    <ToggleGroupItem key={entry.key} value={entry.key} className="px-2.5 text-xs">
-                      {entry.label}
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle>每周明细</CardTitle>
+                {accounts.length > 0 && filledCount < accounts.length ? (
+                  <span
+                    className={cn(
+                      "rounded-full border px-2 py-0.5 text-xs",
+                      filledCount === 0
+                        ? "border-warning/40 text-warning"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    {filledCount === 0 ? "本周未记" : `已记 ${filledCount}/${accounts.length}`}
+                  </span>
+                ) : null}
               </div>
+              <WeekStepper week={reportWeek} onChange={setWeek} disabled={!current.data} />
             </div>
           </CardHeader>
           <CardContent>
@@ -247,7 +325,7 @@ export function InvestmentPage() {
                         </td>
                         <td className="px-3 py-2 text-right">
                           <Button
-                            variant="ghost"
+                            variant={entry.row.hasEntry ? "ghost" : "default"}
                             size="sm"
                             onClick={() => setEditing(entry.account)}
                           >
@@ -268,13 +346,17 @@ export function InvestmentPage() {
 
         {data?.hasAny ? (
           <>
-            <ChartCard title="累积收益曲线" hint="累积收益 = 总资产 − 期初金额 − 净投入">
+            <ChartCard
+              title="资金与总资产"
+              hint="总资产 = 期初金额 + 净投入 + 累积收益"
+              hintTitle="资金投入、资金转出按周累加；累积收益在页首"
+            >
               <ChartContainer
                 config={chartConfig([
                   { key: "in", label: "资金投入", color: "var(--chart-3)" },
                   { key: "out", label: "资金转出", color: "var(--chart-4)" },
                   { key: "closing", label: "总资产", color: "var(--chart-1)" },
-                  { key: "net", label: "净投入", color: "var(--chart-2)" },
+                  { key: "net", label: "净投入", color: "var(--chart-6)" },
                 ])}
                 className="h-[300px] w-full"
               >
@@ -359,58 +441,6 @@ export function InvestmentPage() {
                 </BarChart>
               </ChartContainer>
             </ChartCard>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>期间数字</CardTitle>
-                <CardDescription>
-                  {data.rangeFrom && data.rangeTo
-                    ? weeksLabel(data.rangeFrom, data.rangeTo)
-                    : "所选区间"}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-4">
-                <Figure label="期初金额" value={formatCNY(data.totals.opening)} />
-                <Figure label="总资产" value={formatCNY(data.totals.closing)} />
-                <Figure label="资金投入" value={formatCNY(data.totals.inflow)} />
-                <Figure label="资金转出" value={formatCNY(data.totals.outflow)} />
-                <Figure label="净投入" value={formatCNY(data.totals.netInflow)} />
-                <Figure
-                  label="累积收益"
-                  value={formatCNY(data.totals.gain)}
-                  tone={toneOf(data.totals.gain)}
-                />
-                <Figure
-                  label="资金加权收益率"
-                  value={
-                    data.returns.hasMoneyWeighted
-                      ? formatBPPercent(data.returns.moneyWeightedBp, 2)
-                      : "—"
-                  }
-                  tone={toneOf(data.returns.moneyWeightedBp)}
-                />
-                <Figure
-                  label="年化收益率"
-                  hint={
-                    data.returns.hasXirr
-                      ? `从 ${formatDay(data.returns.xirrFrom)} 起算，不随上方区间变化`
-                      : undefined
-                  }
-                  value={
-                    data.returns.hasXirr
-                      ? formatBPPercent(data.returns.xirrBp, 2)
-                      : data.returns.xirrNote || "—"
-                  }
-                  tone={toneOf(data.returns.xirrBp)}
-                />
-                <Figure label="记录周数" value={`${data.totals.weeks} 周`} />
-                {(data.excludedAccounts ?? []).length > 0 ? (
-                  <p className="text-muted-foreground col-span-2 mt-1 text-xs md:col-span-4">
-                    合计不含：{(data.excludedAccounts ?? []).join("、")}
-                  </p>
-                ) : null}
-              </CardContent>
-            </Card>
           </>
         ) : null}
       </div>
@@ -471,32 +501,12 @@ function WeekCell({
   )
 }
 
-function Figure({
-  label,
-  hint,
-  value,
-  tone,
-}: {
-  label: string
-  /** Hover text on the label: what the figure is measured from. */
-  hint?: string
-  value: string
-  tone?: "positive" | "negative"
-}) {
+/** Figure is one amount in the range's second row: its name above its value. */
+function Figure({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className={cn("text-muted-foreground text-xs", hint && "hover-hint")} title={hint}>
-        {label}
-      </p>
-      <p
-        className={cn(
-          "num mt-0.5 font-medium",
-          tone === "positive" && "text-positive",
-          tone === "negative" && "text-negative",
-        )}
-      >
-        {value}
-      </p>
+      <p className="text-muted-foreground text-xs">{label}</p>
+      <p className="num mt-0.5 font-medium">{value}</p>
     </div>
   )
 }
@@ -533,7 +543,11 @@ function CurveLegend({ report }: { report: Report }) {
           color: "var(--chart-4)",
         },
         { key: "closing", label: `总资产 ${formatCNY(last.closing)}`, color: "var(--chart-1)" },
-        { key: "net", label: `净投入 ${formatCNY(last.cumulativeNet)}`, color: "var(--chart-2)" },
+        {
+          key: "net",
+          label: `净投入 ${formatCNY(last.cumulativeNet)}`,
+          color: "var(--chart-6)",
+        },
       ]}
     />
   )

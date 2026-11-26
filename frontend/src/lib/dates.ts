@@ -18,6 +18,11 @@ export function formatDayOf(date: Date, now: Date = new Date()): string {
   return dayLabel(date.getFullYear(), date.getMonth() + 1, date.getDate(), now)
 }
 
+/** currentPeriod writes a moment's month as the app's period key: "2026-11". */
+export function currentPeriod(now: Date = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
+}
+
 /**
  * formatDateTime writes "2026-11-23 11:48:49" as "11月23日 11:48": the backup
  * list and its confirmations need the minute, never the second.

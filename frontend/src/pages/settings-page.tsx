@@ -29,7 +29,13 @@ import {
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { PageHeader, PageTitle, QueryError } from "@/components/page-header"
+import {
+  PageDescription,
+  PageHeader,
+  PageTitle,
+  QueryError,
+  EmptyState,
+} from "@/components/page-header"
 import {
   Table,
   TableBody,
@@ -109,6 +115,7 @@ export function SettingsPage() {
       <PageHeader>
         <div>
           <PageTitle>设置</PageTitle>
+          <PageDescription>外观、备份与数据导出</PageDescription>
         </div>
       </PageHeader>
 
@@ -193,7 +200,21 @@ export function SettingsPage() {
               </SettingRow>
             </div>
             {!backups.isSuccess ? null : (backups.data ?? []).length === 0 ? (
-              <p className="text-muted-foreground text-sm">还没有备份。</p>
+              <EmptyState
+                title="还没有备份"
+                description="每天第一次修改前会自动备份一份；想现在留一份，就点「立即备份」。"
+                action={
+                  <Button
+                    className="mt-2"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => backupNow.mutate()}
+                    disabled={backupNow.isPending}
+                  >
+                    <HardDriveDownload /> {backupNow.isPending ? "备份中…" : "立即备份"}
+                  </Button>
+                }
+              />
             ) : (
               <Table>
                 <TableHeader>
