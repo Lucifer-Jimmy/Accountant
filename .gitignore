@@ -1,0 +1,49 @@
+# --- Build output ---------------------------------------------------------
+# Task and Wails caches, and the release program. bin/ is also the portable
+# app folder (data/, cache/, backup/, export/ live next to accountant.exe),
+# so the whole folder is ignored.
+/.task/
+/.wails/
+/bin/
+
+# Frontend build output and dependencies.
+/frontend/dist/
+/frontend/node_modules/
+
+# Leftovers a failed build can leave in the repository root: TypeScript's
+# incremental build info, and the Windows resource file that wails3 build
+# writes and then deletes.
+*.tsbuildinfo
+*.syso
+
+# --- Runtime data ---------------------------------------------------------
+# Written next to accountant.exe, normally inside /bin/ (already ignored
+# above). Listed again in case the program is ever run from the repository
+# root.
+/data/
+/backup/
+/cache/
+/export/
+
+# --- Local tooling and editor state --------------------------------------
+# Claude Code's per-machine permission settings; never shared.
+.claude/settings.local.json
+
+# Brainstorming mockups from the visual companion.
+/.superpowers/
+
+# Impeccable critique state and capture output are working files, not
+# sources.
+/.impeccable/
+/.shots/
+/window.png
+
+# OS and editor noise.
+.DS_Store
+Thumbs.db
+desktop.ini
+/.idea/
+/.vscode/
+
+# superpowers scratch (ledgers, screenshots)
+.superpowers/

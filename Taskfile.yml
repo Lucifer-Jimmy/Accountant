@@ -1,0 +1,107 @@
+version: '3'
+
+vars:
+  APP_NAME: "accountant"
+  BIN_DIR: "bin"
+  PACKAGE_MANAGER: '{{.PACKAGE_MANAGER | default "npm"}}'
+  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
+  # Target OS for build/package/run. Defaults to the host OS, and is overridden
+  # by `wails3 build GOOS=...` (or the GOOS env var) for cross-compilation. The
+  # tasks below dispatch to the matching platform Taskfile via this variable.
+  GOOS: '{{.GOOS | default OS}}'
+
+includes:
+  common: ./build/Taskfile.yml
+  windows: ./build/windows/Taskfile.yml
+  darwin: ./build/darwin/Taskfile.yml
+  linux: ./build/linux/Taskfile.yml
+  ios: ./build/ios/Taskfile.yml
+  android: ./build/android/Taskfile.yml
+
+tasks:
+  build:
+    summary: Builds the application
+    cmds:
+      - task: "{{.GOOS}}:build"
+
+  package:
+    summary: Packages a production build of the application
+    cmds:
+      - task: "{{.GOOS}}:package"
+
+  run:
+    summary: Runs the application
+    cmds:
+      - task: "{{.GOOS}}:run"
+
+  dev:
+    summary: Runs the application in development mode
+    cmds:
+      - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
+
+  test:
+    summary: Runs the Go unit tests (rerun after every Wails upgrade)
+    cmds:
+      - go test ./internal/...
+
+  sqlc:
+    summary: Regenerates internal/store/sqlcdb from the SQL in internal/store/queries
+    cmds:
+      - sqlc generate
+
+  fmt:
+    summary: Formats the Go and frontend sources
+    cmds:
+      - gofmt -w main.go internal tools
+      - cmd: cd frontend && npm run format
+
+  check:
+    summary: Runs every check; must pass before each hand-over
+    cmds:
+      # wails3 runs each step in its own POSIX shell on every platform, so this
+      # check needs no helper program. It covers the same files as `fmt`.
+      - |
+        out="$(gofmt -l main.go internal tools)"
+        if [ -n "$out" ]; then
+          echo "gofmt 未通过，下面的文件格式不正确，请运行 wails3 task fmt："
+          echo "$out"
+          exit 1
+        fi
+      - go vet ./...
+      - go vet -tags production ./...
+      - go tool staticcheck ./internal/... .
+      - go test ./internal/...
+      - cmd: cd frontend && npm run typecheck
+      - cmd: cd frontend && npm run lint
+      - cmd: cd frontend && npm run format:check
+      - cmd: cd frontend && npm run test
+
+  install:msix:tools:
+    summary: Installs tools required for Windows MSIX packaging
+    cmds:
+      - task: windows:install:msix:tools
+
+  setup:docker:
+    summary: Builds Docker image for cross-compilation (~800MB download)
+    cmds:
+      - task: common:setup:docker
+
+  build:server:
+    summary: Builds the application in server mode (no GUI, HTTP server only)
+    cmds:
+      - task: common:build:server
+
+  run:server:
+    summary: Runs the application in server mode
+    cmds:
+      - task: common:run:server
+
+  build:docker:
+    summary: Builds a Docker image for server mode deployment
+    cmds:
+      - task: common:build:docker
+
+  run:docker:
+    summary: Builds and runs the Docker image
+    cmds:
+      - task: common:run:docker

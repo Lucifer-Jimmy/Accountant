@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=个人财务
+Comment=个人财务管理
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/accountant.exe %u
+Terminal=false
+Type=Application
+Icon=accountant.exe
+Categories=Utility;
+StartupWMClass=accountant.exe
+
+ 

@@ -1,0 +1,17 @@
+{
+	"fixed": {
+		"file_version": "0.1.0",
+		"product_version": "0.1.0"
+	},
+	"info": {
+		"0409": {
+			"FileVersion": "0.1.0",
+			"ProductVersion": "0.1.0",
+			"CompanyName": "Accountant",
+			"FileDescription": "个人财务管理",
+			"LegalCopyright": "© 2026",
+			"ProductName": "个人财务",
+			"Comments": "离线个人财务管理"
+		}
+	}
+}

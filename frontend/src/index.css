@@ -1,0 +1,212 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Theme tokens. Components refer to these names only, so light and dark mode
+   switch together and the charts share the palette. The neutral base is
+   shadcn/ui's; positive, negative, warning and success are the app's own.
+
+   positive and negative say what a movement means for the user, not its sign:
+   as in the Chinese market, red is good news (more assets, net worth or gain,
+   less debt) and green is bad news. success is a status, such as a filled-in
+   row or the active plan, and stays green so it never reads like a warning. */
+@theme inline {
+  --font-sans:
+    "Microsoft YaHei", "微软雅黑", -apple-system, "Segoe UI", "PingFang SC", "Noto Sans SC",
+    sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  color-scheme: light;
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --positive: oklch(0.58 0.19 26);
+  --negative: oklch(0.55 0.13 150);
+  --warning: oklch(0.55 0.14 70);
+  --success: oklch(0.55 0.13 150);
+  --chart-1: oklch(0.62 0.13 192);
+  --chart-2: oklch(0.68 0.12 85);
+  --chart-3: oklch(0.6 0.13 285);
+  --chart-4: oklch(0.66 0.12 40);
+  --chart-5: oklch(0.58 0.09 220);
+  --chart-6: oklch(0.66 0.1 140);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --positive: oklch(0.68 0.17 26);
+  --negative: oklch(0.68 0.13 150);
+  --warning: oklch(0.74 0.13 75);
+  --success: oklch(0.68 0.13 150);
+  --chart-1: oklch(0.72 0.12 192);
+  --chart-2: oklch(0.76 0.11 85);
+  --chart-3: oklch(0.72 0.12 285);
+  --chart-4: oklch(0.74 0.11 40);
+  --chart-5: oklch(0.68 0.08 220);
+  --chart-6: oklch(0.74 0.1 140);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+    outline-color: color-mix(in oklch, var(--color-ring) 50%, transparent);
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  /* No pinch or double-tap zoom on a touch screen; a desktop window does not zoom. */
+  html {
+    touch-action: pan-x pan-y;
+  }
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    /* Labels, buttons and headings are interface, not text to select: a
+       drag across the window must not paint it blue as on a web page. */
+    user-select: none;
+  }
+  /* Data stays selectable so it can be copied: table cells and fields. Mark
+     any other copyable value with the select-text utility. */
+  td,
+  input,
+  textarea {
+    user-select: text;
+  }
+  /* Links and images are not things to drag out of the window. */
+  a,
+  img {
+    -webkit-user-drag: none;
+  }
+  /* Thin, quiet scrollbars: a desktop window shows no scroll chrome until it is needed. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
+  }
+}
+
+/* Money is compared column by column, so figures never shift. */
+@utility num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Text that explains more on hover (its title): a dotted underline says so. */
+@utility hover-hint {
+  width: fit-content;
+  cursor: help;
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: color-mix(in oklch, currentColor 55%, transparent);
+  text-underline-offset: 3px;
+}
+
+/* Motion is decoration here, so the system's reduced-motion setting wins. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
