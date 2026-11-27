@@ -1,20 +1,28 @@
 import { useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { ChevronLeft, ChevronRight, Download, Plus } from "lucide-react"
+import { ChevronLeft, ChevronRight, Download, MoreHorizontal, Plus } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, XAxis, YAxis } from "recharts"
 
 import { Service as WeeklyService } from "@bindings/accountant/internal/weekly"
-import type { Account, Entry, Report, WeekRow } from "@bindings/accountant/internal/weekly"
+import type {
+  Account,
+  AccountInput,
+  Entry,
+  Report,
+  WeekRow,
+} from "@bindings/accountant/internal/weekly"
 import { ChartCard, ChartHover, ChartLegend } from "@/components/chart-frame"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { KpiCard } from "@/components/kpi-card"
 import { chartConfig, paddedDomain } from "@/lib/chart"
 import { MoneyInput } from "@/components/money-input"
 import { WeekPicker } from "@/components/week-picker"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer } from "@/components/ui/chart"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
   Dialog,
   DialogContent,
@@ -51,7 +59,7 @@ import {
   ledgerTypeLabel,
 } from "@/lib/labels"
 import { centsToInput, formatBPPercent, formatCNY, formatMoney, formatPeriod } from "@/lib/money"
-import { formatWeek, shiftWeek, weeksLabel } from "@/lib/week"
+import { formatWeek, shiftWeek, weeksBetween, weeksLabel } from "@/lib/week"
 import { cn } from "@/lib/utils"
 
 /** The three ranges the page offers. */
@@ -70,7 +78,10 @@ export function InvestmentPage() {
   const [week, setWeek] = useState<string | null>(null)
   const [range, setRange] = useState<string>("12w")
   const [editing, setEditing] = useState<Account | null>(null)
-  const [adding, setAdding] = useState(false)
+  const [accountForm, setAccountForm] = useState<{ account: Account | null } | null>(null)
+  const [menuFor, setMenuFor] = useState<number | null>(null)
+  const [archiving, setArchiving] = useState<Account | null>(null)
+  const [removingAccount, setRemovingAccount] = useState<Account | null>(null)
   const [syncing, setSyncing] = useState(false)
 
   const current = useQuery({
@@ -87,6 +98,32 @@ export function InvestmentPage() {
 
   const invalidate = () => void queryClient.invalidateQueries()
 
+  const ledgerAccounts = useQuery({
+    queryKey: ["weekly-ledger-accounts"],
+    queryFn: () => WeeklyService.LedgerAccounts(),
+  })
+
+  const archive = useMutation({
+    mutationFn: ({ account, archived }: { account: Account; archived: boolean }) =>
+      WeeklyService.SetLedgerArchived(account.id, archived),
+    onSuccess: (_result, input) => {
+      toast.success(input.archived ? "已归档，周记录保留" : "已取消归档")
+      setArchiving(null)
+      invalidate()
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  })
+
+  const removeAccount = useMutation({
+    mutationFn: (account: Account) => WeeklyService.DeleteLedgerAccount(account.id),
+    onSuccess: () => {
+      toast.success("投资账户已删除")
+      setRemovingAccount(null)
+      invalidate()
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  })
+
   const saveEntry = useMutation({
     mutationFn: (input: {
       ledgerAccountId: number
@@ -94,9 +131,18 @@ export function InvestmentPage() {
       outflow: string
       gain: string
       note: string
-    }) => WeeklyService.SaveEntry({ week: reportWeek, ...input }),
-    onSuccess: () => {
-      toast.success("已保存这一周")
+      clearing: boolean
+    }) =>
+      WeeklyService.SaveEntry({
+        week: reportWeek,
+        ledgerAccountId: input.ledgerAccountId,
+        inflow: input.inflow,
+        outflow: input.outflow,
+        gain: input.gain,
+        note: input.note,
+      }),
+    onSuccess: (_result, input) => {
+      toast.success(input.clearing ? "已清除这一周的记录" : "已保存这一周")
       setEditing(null)
       invalidate()
     },
@@ -106,6 +152,9 @@ export function InvestmentPage() {
   const data = report.data
   const accounts = useMemo(() => data?.accounts ?? [], [data])
   const filledCount = accounts.filter((entry) => entry.row.hasEntry).length
+  const rangeLabel = RANGES.find((entry) => entry.key === range)?.label ?? ""
+  const isCurrentWeek = current.data !== undefined && reportWeek === current.data
+  const archived = (ledgerAccounts.data ?? []).filter((account) => account.archived)
 
   return (
     <div>
@@ -133,7 +182,7 @@ export function InvestmentPage() {
           <Button variant="outline" size="sm" onClick={() => setSyncing(true)}>
             <Download /> 从账户同步
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+          <Button variant="outline" size="sm" onClick={() => setAccountForm({ account: null })}>
             <Plus /> 新建投资账户
           </Button>
         </div>
@@ -164,27 +213,29 @@ export function InvestmentPage() {
                     : "—"
                 }
                 tone={toneOf(data.returns.moneyWeightedBp)}
+                note={rangeLabel ? `${rangeLabel} · 按投入时间加权` : undefined}
               />
               <KpiCard
                 label="年化收益率"
-                hint={
-                  data.returns.hasXirr
-                    ? `从 ${formatDay(data.returns.xirrFrom)} 起算，不随上方区间变化`
-                    : undefined
-                }
+                hint={data.returns.hasXirr ? "按每一笔投入的日期折算的年度收益率" : undefined}
                 value={
                   data.returns.hasXirr
                     ? formatBPPercent(data.returns.xirrBp, 2)
                     : data.returns.xirrNote || "—"
                 }
                 tone={toneOf(data.returns.xirrBp)}
+                note={
+                  data.returns.hasXirr
+                    ? `自 ${formatDay(data.returns.xirrFrom)} 起算 · 与区间无关`
+                    : undefined
+                }
               />
               <KpiCard
                 label="记录周数"
                 value={`${data.totals.weeks} 周`}
                 note={
                   data.rangeFrom && data.rangeTo
-                    ? weeksLabel(data.rangeFrom, data.rangeTo)
+                    ? `区间共 ${weeksBetween(data.rangeFrom, data.rangeTo)} 周`
                     : undefined
                 }
               />
@@ -193,6 +244,14 @@ export function InvestmentPage() {
             <Card>
               <CardHeader>
                 <CardTitle>区间金额</CardTitle>
+                <CardDescription>
+                  {[
+                    rangeLabel,
+                    data.rangeFrom && data.rangeTo ? weeksLabel(data.rangeFrom, data.rangeTo) : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </CardDescription>
               </CardHeader>
               <CardContent className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-5">
                 <Figure label="期初金额" value={formatCNY(data.totals.opening)} />
@@ -215,20 +274,34 @@ export function InvestmentPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <CardTitle>每周明细</CardTitle>
-                {accounts.length > 0 && filledCount < accounts.length ? (
+                {accounts.length > 0 && filledCount === accounts.length ? (
+                  <span className="text-success inline-flex items-center gap-1 text-xs">
+                    <span className="bg-success size-1.5 rounded-full" aria-hidden />
+                    已记 {filledCount}/{accounts.length}
+                  </span>
+                ) : accounts.length > 0 ? (
                   <span
                     className={cn(
                       "rounded-full border px-2 py-0.5 text-xs",
-                      filledCount === 0
+                      filledCount === 0 && isCurrentWeek
                         ? "border-warning/40 text-warning"
                         : "text-muted-foreground",
                     )}
                   >
-                    {filledCount === 0 ? "本周未记" : `已记 ${filledCount}/${accounts.length}`}
+                    {filledCount === 0
+                      ? isCurrentWeek
+                        ? "本周未记"
+                        : `${formatWeek(reportWeek)}未记`
+                      : `已记 ${filledCount}/${accounts.length}`}
                   </span>
                 ) : null}
               </div>
-              <WeekStepper week={reportWeek} onChange={setWeek} disabled={!current.data} />
+              <WeekStepper
+                week={reportWeek}
+                onChange={setWeek}
+                disabled={!current.data}
+                nextDisabled={reportWeek >= (current.data ?? "")}
+              />
             </div>
           </CardHeader>
           <CardContent>
@@ -324,13 +397,62 @@ export function InvestmentPage() {
                           {entry.row.hasEntry ? formatBPPercent(entry.row.returnBp, 2) : "—"}
                         </td>
                         <td className="px-3 py-2 text-right">
-                          <Button
-                            variant={entry.row.hasEntry ? "ghost" : "default"}
-                            size="sm"
-                            onClick={() => setEditing(entry.account)}
-                          >
-                            {entry.row.hasEntry ? "修改" : "记这一周"}
-                          </Button>
+                          <div className="flex items-center justify-end gap-0.5">
+                            <Button
+                              variant={entry.row.hasEntry ? "ghost" : "default"}
+                              size="sm"
+                              aria-label={`${entry.row.hasEntry ? "修改" : "记这一周"}：${entry.account.name}`}
+                              onClick={() => setEditing(entry.account)}
+                            >
+                              {entry.row.hasEntry ? "修改" : "记这一周"}
+                            </Button>
+                            <Popover
+                              open={menuFor === entry.account.id}
+                              onOpenChange={(open) => setMenuFor(open ? entry.account.id : null)}
+                            >
+                              <PopoverTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  aria-label={`账户操作：${entry.account.name}`}
+                                >
+                                  <MoreHorizontal />
+                                </Button>
+                              </PopoverTrigger>
+                              <PopoverContent align="end" className="w-36 p-1">
+                                <button
+                                  type="button"
+                                  className="hover:bg-muted w-full rounded px-2 py-1.5 text-left text-sm"
+                                  onClick={() => {
+                                    setMenuFor(null)
+                                    setAccountForm({ account: entry.account })
+                                  }}
+                                >
+                                  编辑账户
+                                </button>
+                                <button
+                                  type="button"
+                                  className="hover:bg-muted w-full rounded px-2 py-1.5 text-left text-sm"
+                                  onClick={() => {
+                                    setMenuFor(null)
+                                    setArchiving(entry.account)
+                                  }}
+                                >
+                                  归档
+                                </button>
+                                <button
+                                  type="button"
+                                  className="text-destructive hover:bg-muted w-full rounded px-2 py-1.5 text-left text-sm"
+                                  onClick={() => {
+                                    setMenuFor(null)
+                                    setRemovingAccount(entry.account)
+                                  }}
+                                >
+                                  删除
+                                </button>
+                              </PopoverContent>
+                            </Popover>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -443,6 +565,46 @@ export function InvestmentPage() {
             </ChartCard>
           </>
         ) : null}
+
+        {archived.length > 0 ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>已归档</CardTitle>
+              <CardDescription>周记录保留，不再计入投资页和合计</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-1">
+              {archived.map((account) => (
+                <div
+                  key={account.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md px-1 py-1.5"
+                >
+                  <span className="text-sm">
+                    {account.name}
+                    <span className="text-muted-foreground ml-2 text-xs">{account.currency}</span>
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={archive.isPending}
+                      onClick={() => archive.mutate({ account, archived: false })}
+                    >
+                      恢复
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-destructive"
+                      onClick={() => setRemovingAccount(account)}
+                    >
+                      删除
+                    </Button>
+                  </span>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        ) : null}
       </div>
 
       <EntryDialog
@@ -463,11 +625,40 @@ export function InvestmentPage() {
       />
 
       <AccountDialog
-        open={adding}
-        onClose={() => setAdding(false)}
+        form={accountForm}
+        onClose={() => setAccountForm(null)}
         onDone={() => {
-          setAdding(false)
+          setAccountForm(null)
           invalidate()
+        }}
+      />
+
+      <ConfirmDialog
+        open={archiving !== null}
+        title={`归档「${archiving?.name ?? ""}」？`}
+        description="归档后不再出现在投资页和合计里，周记录全部保留；可在页面底部的「已归档」里恢复。"
+        confirmLabel="归档"
+        busy={archive.isPending}
+        onCancel={() => setArchiving(null)}
+        onConfirm={() => {
+          if (archiving) {
+            archive.mutate({ account: archiving, archived: true })
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={removingAccount !== null}
+        title={`删除「${removingAccount?.name ?? ""}」？`}
+        description="连同它记过的全部周记录一起删除，无法恢复。只想停止记录的话用「归档」。"
+        confirmLabel="删除"
+        destructive
+        busy={removeAccount.isPending}
+        onCancel={() => setRemovingAccount(null)}
+        onConfirm={() => {
+          if (removingAccount) {
+            removeAccount.mutate(removingAccount)
+          }
         }}
       />
     </div>
@@ -573,15 +764,17 @@ function barData(report: Report) {
   }))
 }
 
-/** WeekStepper moves one ISO week at a time. */
+/** WeekStepper moves one ISO week at a time; the next week stops at the current one. */
 function WeekStepper({
   week,
   onChange,
   disabled,
+  nextDisabled,
 }: {
   week: string
   onChange: (week: string) => void
   disabled: boolean
+  nextDisabled?: boolean
 }) {
   const shift = (weeks: number) => onChange(shiftWeek(week, weeks))
   return (
@@ -600,7 +793,7 @@ function WeekStepper({
         variant="outline"
         size="icon"
         aria-label="下一周"
-        disabled={disabled}
+        disabled={disabled || nextDisabled}
         onClick={() => shift(1)}
       >
         <ChevronRight />
@@ -627,6 +820,7 @@ function EntryDialog({
     outflow: string
     gain: string
     note: string
+    clearing: boolean
   }) => void
 }) {
   const existing: Entry | undefined = useMemo(() => {
@@ -667,6 +861,25 @@ function EntryDialog({
   }
 
   const row = (report?.accounts ?? []).find((entry) => entry.account.id === account?.id)?.row
+  // A week nobody changed needs no save; a stored week cleared to nothing is a
+  // delete, and the button says so.
+  const seeded = {
+    inflow: existing ? centsToInput(existing.inflow) : "",
+    outflow: existing ? centsToInput(existing.outflow) : "",
+    gain: existing ? centsToInput(existing.gain) : "",
+    note: existing?.note ?? "",
+  }
+  const dirty =
+    inflow !== seeded.inflow ||
+    outflow !== seeded.outflow ||
+    gain !== seeded.gain ||
+    note !== seeded.note
+  const clearing =
+    existing !== undefined &&
+    inflow.trim() === "" &&
+    outflow.trim() === "" &&
+    gain.trim() === "" &&
+    note.trim() === ""
   return (
     <Dialog open={account !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
       <DialogContent className="max-w-md">
@@ -681,7 +894,7 @@ function EntryDialog({
             if (!account) {
               return
             }
-            onSave({ ledgerAccountId: account.id, inflow, outflow, gain, note })
+            onSave({ ledgerAccountId: account.id, inflow, outflow, gain, note, clearing })
           }}
         >
           <FieldGroup className="gap-4">
@@ -691,16 +904,31 @@ function EntryDialog({
             </div>
             {/* The same three words as the table's columns. */}
             <Field>
-              <FieldLabel>转入</FieldLabel>
-              <MoneyInput value={inflow} onValueChange={setInflow} currency={account?.currency} />
+              <FieldLabel htmlFor="entry-inflow">转入</FieldLabel>
+              <MoneyInput
+                id="entry-inflow"
+                value={inflow}
+                onValueChange={setInflow}
+                currency={account?.currency}
+              />
             </Field>
             <Field>
-              <FieldLabel>转出</FieldLabel>
-              <MoneyInput value={outflow} onValueChange={setOutflow} currency={account?.currency} />
+              <FieldLabel htmlFor="entry-outflow">转出</FieldLabel>
+              <MoneyInput
+                id="entry-outflow"
+                value={outflow}
+                onValueChange={setOutflow}
+                currency={account?.currency}
+              />
             </Field>
             <Field>
-              <FieldLabel>当周收益</FieldLabel>
-              <MoneyInput value={gain} onValueChange={setGain} currency={account?.currency} />
+              <FieldLabel htmlFor="entry-gain">当周收益</FieldLabel>
+              <MoneyInput
+                id="entry-gain"
+                value={gain}
+                onValueChange={setGain}
+                currency={account?.currency}
+              />
               <FieldDescription>亏了填负数</FieldDescription>
             </Field>
             <Field>
@@ -713,13 +941,18 @@ function EntryDialog({
               />
             </Field>
           </FieldGroup>
-          <DialogFooter className="mt-6">
-            <Button type="button" variant="outline" onClick={onClose}>
-              取消
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? "保存中…" : "保存"}
-            </Button>
+          <DialogFooter className="mt-6 items-center gap-2 sm:justify-between">
+            <p className="text-muted-foreground text-xs">
+              {clearing ? "清空后这一周就没有记录了" : dirty ? "" : "这一周没有变动，就不用记"}
+            </p>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" onClick={onClose}>
+                取消
+              </Button>
+              <Button type="submit" disabled={saving || !dirty}>
+                {saving ? "保存中…" : clearing ? "清除这一周的记录" : "保存"}
+              </Button>
+            </div>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -813,27 +1046,21 @@ function SyncDialog({
   )
 }
 
-/** AccountDialog creates a ledger account by hand. */
+/** AccountDialog creates a ledger account by hand, or edits one from its row menu. */
 function AccountDialog({
-  open,
+  form,
   onClose,
   onDone,
 }: {
-  open: boolean
+  form: { account: Account | null } | null
   onClose: () => void
   onDone: () => void
 }) {
+  const account = form?.account ?? null
   const save = useMutation({
-    mutationFn: (input: {
-      name: string
-      ledgerType: string
-      currency: string
-      openingAmount: string
-      openingDate: string
-      note: string
-    }) => WeeklyService.SaveLedgerAccount({ id: 0, sortOrder: 0, ...input }),
-    onSuccess: () => {
-      toast.success("已添加投资账户")
+    mutationFn: (input: AccountInput) => WeeklyService.SaveLedgerAccount(input),
+    onSuccess: (_result, input) => {
+      toast.success(input.id ? "投资账户已更新" : "已添加投资账户")
       onDone()
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -843,17 +1070,40 @@ function AccountDialog({
   const [currency, setCurrency] = useState("CNY")
   const [openingAmount, setOpeningAmount] = useState("")
   const [openingDate, setOpeningDate] = useState("")
+  const [seededFor, setSeededFor] = useState<number | null>(null)
+
+  // Seed the fields once per account, so a background refresh never wipes typing.
+  if (form && seededFor !== (account?.id ?? 0)) {
+    setName(account?.name ?? "")
+    setLedgerType(account?.ledgerType ?? "growth")
+    setCurrency(account?.currency ?? "CNY")
+    setOpeningAmount(account ? centsToInput(account.openingAmount) : "")
+    setOpeningDate(account?.openingDate ?? "")
+    setSeededFor(account?.id ?? 0)
+  }
+  if (!form && seededFor !== null) {
+    setSeededFor(null)
+  }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (!next ? onClose() : undefined)}>
+    <Dialog open={form !== null} onOpenChange={(next) => (!next ? onClose() : undefined)}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>新建投资账户</DialogTitle>
+          <DialogTitle>{account ? "编辑投资账户" : "新建投资账户"}</DialogTitle>
         </DialogHeader>
         <form
           onSubmit={(event) => {
             event.preventDefault()
-            save.mutate({ name, ledgerType, currency, openingAmount, openingDate, note: "" })
+            save.mutate({
+              id: account?.id ?? 0,
+              name,
+              ledgerType,
+              currency,
+              openingAmount,
+              openingDate,
+              note: account?.note ?? "",
+              sortOrder: account?.sortOrder ?? 0,
+            })
           }}
         >
           <FieldGroup className="gap-4">
@@ -874,6 +1124,7 @@ function AccountDialog({
                 variant="outline"
                 value={ledgerType}
                 onValueChange={(value) => value && setLedgerType(value)}
+                aria-label="类型"
                 className="w-full"
               >
                 {LEDGER_TYPES.map((type) => (
@@ -890,9 +1141,9 @@ function AccountDialog({
             {/* The same list as the account form, by name, since a typed code
                 is easy to get wrong. */}
             <Field>
-              <FieldLabel>币种</FieldLabel>
+              <FieldLabel htmlFor="ledger-currency">币种</FieldLabel>
               <Select value={currency} onValueChange={setCurrency}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="ledger-currency" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent position="popper" className="w-(--radix-select-trigger-width)">
@@ -905,8 +1156,9 @@ function AccountDialog({
               </Select>
             </Field>
             <Field>
-              <FieldLabel>期初金额</FieldLabel>
+              <FieldLabel htmlFor="ledger-opening">期初金额</FieldLabel>
               <MoneyInput
+                id="ledger-opening"
                 value={openingAmount}
                 onValueChange={setOpeningAmount}
                 currency={currency}
@@ -927,7 +1179,7 @@ function AccountDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               取消
             </Button>
-            <Button type="submit" disabled={save.isPending}>
+            <Button type="submit" disabled={save.isPending || !name.trim()}>
               {save.isPending ? "保存中…" : "保存"}
             </Button>
           </DialogFooter>

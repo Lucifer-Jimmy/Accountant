@@ -760,7 +760,7 @@ func TestXirrShowsAt365DaysNot364(t *testing.T) {
 
 // An archived account keeps its entries but leaves the page figures.
 func TestArchivedAccountIsLeftOut(t *testing.T) {
-	service, _, st := newServices(t)
+	service, _, _ := newServices(t)
 	ctx := context.Background()
 	kept, err := service.SaveLedgerAccount(ctx, weekly.AccountInput{
 		Name: "保留", LedgerType: "steady", Currency: "CNY",
@@ -784,8 +784,7 @@ func TestArchivedAccountIsLeftOut(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := st.DB().ExecContext(ctx,
-		"UPDATE ledger_accounts SET is_archived = 1 WHERE id = ?", archived.ID); err != nil {
+	if err := service.SetLedgerArchived(ctx, archived.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	report, err := service.Report(ctx, "2026-W44", weekly.RangeAll)
@@ -797,5 +796,15 @@ func TestArchivedAccountIsLeftOut(t *testing.T) {
 	}
 	if report.Totals.Opening != yuan(10_000) || report.Totals.Closing != yuan(10_100) {
 		t.Fatalf("totals = %+v, want only the kept account", report.Totals)
+	}
+	if err := service.SetLedgerArchived(ctx, archived.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := service.Report(ctx, "2026-W44", weekly.RangeAll)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(restored.Accounts) != 2 {
+		t.Fatalf("accounts after restore = %d, want 2", len(restored.Accounts))
 	}
 }

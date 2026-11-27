@@ -167,6 +167,28 @@ func (s *Service) DeleteLedgerAccount(ctx context.Context, id int64) error {
 	return nil
 }
 
+// SetLedgerArchived archives an account or brings it back. An archived account
+// keeps its weekly entries but leaves the page's figures, which is how a
+// finished investment stops being tracked without losing its history.
+func (s *Service) SetLedgerArchived(ctx context.Context, id int64, archived bool) error {
+	if _, err := s.st.Queries().GetLedgerAccount(ctx, id); err != nil {
+		return errors.New("找不到这个投资账户")
+	}
+	s.backUpBeforeChange(ctx)
+	var flag int64
+	if archived {
+		flag = 1
+	}
+	if err := s.st.Queries().SetLedgerAccountArchived(ctx, sqlcdb.SetLedgerAccountArchivedParams{
+		IsArchived: flag,
+		ID:         id,
+	}); err != nil {
+		return fmt.Errorf("无法归档投资账户：%w", err)
+	}
+	s.notify()
+	return nil
+}
+
 // accountParams is a validated form, ready for either an insert or an update.
 type accountParams struct {
 	Name          string

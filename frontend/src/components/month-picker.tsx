@@ -17,12 +17,15 @@ export function MonthPicker({
   placeholder = "选择月份",
   disabled,
   className,
+  id,
 }: {
   value: string
   onChange: (period: string) => void
   placeholder?: string
   disabled?: boolean
   className?: string
+  /** Lets a FieldLabel point at the trigger. */
+  id?: string
 }) {
   const [open, setOpen] = React.useState(false)
   // The year shown in the panel. null means "follow the value", which keeps
@@ -51,6 +54,7 @@ export function MonthPicker({
       <PopoverTrigger asChild>
         <Button
           type="button"
+          id={id}
           variant="outline"
           disabled={disabled}
           className={cn("justify-start font-normal", !value && "text-muted-foreground", className)}

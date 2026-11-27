@@ -132,9 +132,9 @@ function AccountFormFields({
             />
           </Field>
           <Field>
-            <FieldLabel>类型</FieldLabel>
+            <FieldLabel htmlFor="account-type">类型</FieldLabel>
             <Select value={form.accountType} onValueChange={(value) => set("accountType", value)}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="account-type" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent position="popper" className="w-(--radix-select-trigger-width)">
@@ -158,13 +158,13 @@ function AccountFormFields({
             </Select>
           </Field>
           <Field>
-            <FieldLabel>币种</FieldLabel>
+            <FieldLabel htmlFor="account-currency">币种</FieldLabel>
             <Select
               value={form.currency}
               onValueChange={(value) => set("currency", value)}
               disabled={Boolean(form.id)}
             >
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="account-currency" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent position="popper" className="w-(--radix-select-trigger-width)">
@@ -179,12 +179,12 @@ function AccountFormFields({
           </Field>
           {canTakeBucket(form.accountType) ? (
             <Field>
-              <FieldLabel>配置桶</FieldLabel>
+              <FieldLabel htmlFor="account-bucket">配置桶</FieldLabel>
               <Select
                 value={String(form.bucketId)}
                 onValueChange={(value) => set("bucketId", Number(value))}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="account-bucket" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent position="popper" className="w-(--radix-select-trigger-width)">
@@ -205,8 +205,9 @@ function AccountFormFields({
             </Field>
           ) : null}
           <Field>
-            <FieldLabel>起始月份</FieldLabel>
+            <FieldLabel htmlFor="account-start">起始月份</FieldLabel>
             <MonthPicker
+              id="account-start"
               value={form.startPeriod}
               onChange={(period) => set("startPeriod", period)}
               className="w-full"
@@ -223,8 +224,9 @@ function AccountFormFields({
             />
           </Field>
           <Field>
-            <FieldLabel>卡号或账号</FieldLabel>
+            <FieldLabel htmlFor="account-number">卡号或账号</FieldLabel>
             <AccountNumberInput
+              id="account-number"
               value={form.accountNoMasked}
               onValueChange={(value) => set("accountNoMasked", value)}
             />
@@ -236,12 +238,12 @@ function AccountFormFields({
           // the select keeps half; inside, it would stretch the select too.
           <div className="grid gap-2">
             <Field className="sm:w-1/2">
-              <FieldLabel>开户方式</FieldLabel>
+              <FieldLabel htmlFor="account-opening">开户方式</FieldLabel>
               <Select
                 value={form.openingKind || "existing"}
                 onValueChange={(value) => set("openingKind", value)}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="account-opening" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent position="popper" className="w-(--radix-select-trigger-width)">

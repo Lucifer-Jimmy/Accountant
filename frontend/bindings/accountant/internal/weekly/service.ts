@@ -116,6 +116,15 @@ export function SeedFromAccounts(accountIDs: number[] | null): $CancellablePromi
 }
 
 /**
+ * SetLedgerArchived archives an account or brings it back. An archived account
+ * keeps its weekly entries but leaves the page's figures, which is how a
+ * finished investment stops being tracked without losing its history.
+ */
+export function SetLedgerArchived(id: number, archived: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2314482551, id, archived);
+}
+
+/**
  * SyncCandidates returns the monthly accounts the page can copy: investment and
  * money-market accounts without a ledger account yet, each with its latest
  * recorded balance as the opening amount.

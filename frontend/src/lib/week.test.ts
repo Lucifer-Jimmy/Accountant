@@ -9,6 +9,7 @@ import {
   weekOf,
   weekRangeLabel,
   weekRangeShort,
+  weeksBetween,
   weeksInYear,
   weeksLabel,
 } from "@/lib/week"
@@ -73,6 +74,22 @@ describe("shiftWeek", () => {
 
   it("moves by a whole range", () => {
     expect(shiftWeek("2026-W46", -11)).toBe("2026-W35")
+  })
+})
+
+describe("weeksBetween", () => {
+  it("counts both ends", () => {
+    expect(weeksBetween("2026-W37", "2026-W48")).toBe(12)
+    expect(weeksBetween("2026-W46", "2026-W46")).toBe(1)
+  })
+
+  it("crosses the ISO year boundary", () => {
+    expect(weeksBetween("2026-W53", "2027-W02")).toBe(3)
+  })
+
+  it("returns 0 for a week it cannot read", () => {
+    expect(weeksBetween("bad", "2026-W48")).toBe(0)
+    expect(weeksBetween("2026-W48", "bad")).toBe(0)
   })
 })
 

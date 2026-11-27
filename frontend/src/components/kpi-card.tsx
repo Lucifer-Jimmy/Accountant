@@ -1,3 +1,5 @@
+import type * as React from "react"
+
 import { Card, CardContent } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 
@@ -20,8 +22,8 @@ export function KpiCard({
   tone?: "positive" | "negative"
   /** Hover text on the label: what the figure is measured from. */
   hint?: string
-  /** A line under the value: a date, or why the figure is missing. */
-  note?: string
+  /** A line under the value: a date, why the figure is missing, or where to go. */
+  note?: React.ReactNode
   className?: string
 }) {
   return (
@@ -38,6 +40,10 @@ export function KpiCard({
           )}
         >
           {value}
+          {/* Colour alone must not carry the verdict: screen readers hear it. */}
+          {tone ? (
+            <span className="sr-only">{tone === "positive" ? "（好消息）" : "（坏消息）"}</span>
+          ) : null}
         </p>
         {note ? <p className="text-muted-foreground mt-1.5 text-xs leading-snug">{note}</p> : null}
       </CardContent>

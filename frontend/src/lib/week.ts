@@ -104,6 +104,19 @@ export function shiftWeek(week: string, weeks: number): string {
   return weekOf(moved)
 }
 
+/**
+ * weeksBetween counts the weeks from `from` through `to`, both included: a run
+ * of one week is 1. It returns 0 when either key cannot be read.
+ */
+export function weeksBetween(from: string, to: string): number {
+  if (!/^\d{4}-W\d{2}$/.test(from) || !/^\d{4}-W\d{2}$/.test(to)) {
+    return 0
+  }
+  const start = mondayOf(from)
+  const end = mondayOf(to)
+  return Math.round((end.getTime() - start.getTime()) / (7 * 86_400_000)) + 1
+}
+
 /** The year of a week key, which is its ISO year. */
 export function weekYear(week: string): number {
   return Number(week.slice(0, 4))

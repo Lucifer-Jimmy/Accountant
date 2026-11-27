@@ -12,7 +12,13 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer } from "@/components/ui/chart"
 import { Skeleton } from "@/components/ui/skeleton"
-import { EmptyState, PageDescription, PageHeader, PageTitle } from "@/components/page-header"
+import {
+  EmptyState,
+  PageDescription,
+  PageHeader,
+  PageTitle,
+  QueryError,
+} from "@/components/page-header"
 import {
   Table,
   TableBody,
@@ -23,6 +29,7 @@ import {
 } from "@/components/ui/table"
 import { inputOf } from "@/lib/account-input"
 import { errorMessage } from "@/lib/errors"
+import { currentPeriod } from "@/lib/dates"
 import {
   accountTypeLabel,
   currencyLabel,
@@ -80,6 +87,9 @@ export function AccountDetailPage() {
         })),
     [data],
   )
+  // The balance cards carry the month they were read, so a stale figure never
+  // reads as "now".
+  const newestPeriod = data?.months?.at(-1)?.period ?? ""
 
   // The axis follows the balance instead of starting at zero, so a small month
   // on a large account still shows its shape; the ticks land on round values.
@@ -105,7 +115,11 @@ export function AccountDetailPage() {
         <PageHeader>
           <PageTitle>账户详情</PageTitle>
         </PageHeader>
-        <p className="text-destructive text-sm">{errorMessage(detail.error)}</p>
+        <QueryError
+          message={errorMessage(detail.error)}
+          onRetry={() => void detail.refetch()}
+          retrying={detail.isFetching}
+        />
       </div>
     )
   }
@@ -170,7 +184,22 @@ export function AccountDetailPage() {
                   : "",
             )}
           >
-            <KpiCard label="当前余额" value={formatCNY(data.currentCny)} />
+            <KpiCard
+              label="当前余额"
+              value={formatCNY(data.currentCny)}
+              note={
+                newestPeriod === "" ? undefined : newestPeriod === currentPeriod() ? (
+                  `截至 ${formatPeriod(newestPeriod)}`
+                ) : (
+                  <Link
+                    to="/monthly"
+                    className="hover:text-foreground underline underline-offset-2"
+                  >
+                    本月未记 · 去月度记录
+                  </Link>
+                )
+              }
+            />
             <KpiCard
               label="累计变化"
               value={data.hasChange ? formatSignedCNY(data.changeCny) : "—"}
