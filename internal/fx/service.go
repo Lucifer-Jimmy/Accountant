@@ -97,10 +97,10 @@ func (s *Service) Fetch(ctx context.Context, period string, currencies []string)
 	return s.fetch(ctx, period, missing)
 }
 
-// Refetch fetches every foreign currency the period uses again, replacing the
-// Frankfurter rates with today's. Rates the user typed are kept and reported in
-// Skipped, so a refetch never overwrites a figure the user entered.
-func (s *Service) Refetch(ctx context.Context, period string) (FetchResult, error) {
+// Refetch fetches every foreign currency the period uses again. Unless the
+// caller asks to overwrite them, rates the user typed are kept and reported in
+// Skipped, so a refetch never replaces a figure the user entered by surprise.
+func (s *Service) Refetch(ctx context.Context, period string, overwriteManual bool) (FetchResult, error) {
 	if _, err := RequestDate(period, nowTime()); err != nil {
 		return FetchResult{}, err
 	}
@@ -124,7 +124,7 @@ func (s *Service) Refetch(ctx context.Context, period string) (FetchResult, erro
 		if currency == "CNY" {
 			continue
 		}
-		if manual[currency] {
+		if !overwriteManual && manual[currency] {
 			result.Skipped = append(result.Skipped, currency)
 			continue
 		}

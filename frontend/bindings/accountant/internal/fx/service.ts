@@ -41,12 +41,12 @@ export function Rates(period: string): $CancellablePromise<$models.RateRow[] | n
 }
 
 /**
- * Refetch fetches every foreign currency the period uses again, replacing the
- * Frankfurter rates with today's. Rates the user typed are kept and reported in
- * Skipped, so a refetch never overwrites a figure the user entered.
+ * Refetch fetches every foreign currency the period uses again. Unless the
+ * caller asks to overwrite them, rates the user typed are kept and reported in
+ * Skipped, so a refetch never replaces a figure the user entered by surprise.
  */
-export function Refetch(period: string): $CancellablePromise<$models.FetchResult> {
-    return $Call.ByID(3675817806, period);
+export function Refetch(period: string, overwriteManual: boolean): $CancellablePromise<$models.FetchResult> {
+    return $Call.ByID(3675817806, period, overwriteManual);
 }
 
 /**

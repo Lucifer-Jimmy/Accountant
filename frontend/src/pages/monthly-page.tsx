@@ -708,7 +708,7 @@ function RatesDialog({
     onError: (error) => toast.error(errorMessage(error)),
   })
   const refetch = useMutation({
-    mutationFn: () => FxService.Refetch(period),
+    mutationFn: (overwriteManual: boolean) => FxService.Refetch(period, overwriteManual),
     onSuccess: (result) => {
       const saved = (result.saved ?? []).length
       const skipped = (result.skipped ?? []).length
@@ -724,6 +724,9 @@ function RatesDialog({
     },
     onError: (error) => toast.error(errorMessage(error)),
   })
+  const [overwriteOpen, setOverwriteOpen] = useState(false)
+  // Re-fetching keeps hand-typed rates unless the user confirms replacing them.
+  const manualCount = rates.saved.filter((rate) => rate.source === "manual").length
   const updateRate = useMutation({
     mutationFn: ({ currency, rate }: { currency: string; rate: string }) =>
       FxService.SetRate(period, currency, rate),
@@ -747,14 +750,18 @@ function RatesDialog({
             <span className="text-sm font-medium">本月汇率</span>
             <div className="flex items-center gap-1">
               {rates.saved.some((rate) => rate.needsMonthEnd) ? (
-                <Button variant="ghost" size="sm" onClick={() => refetch.mutate()}>
+                <Button variant="ghost" size="sm" onClick={() => refetch.mutate(false)}>
                   <CalendarCheck /> 更新为月末汇率
                 </Button>
               ) : null}
-              {/* Refetching replaces the ECB rates; a hand-typed rate is kept and
-                  the toast says how many. */}
+              {/* Refetching replaces the ECB rates; hand-typed ones stay unless
+                  the confirm above them says otherwise. */}
               {rates.saved.length + rates.missing.length > 0 ? (
-                <Button variant="ghost" size="sm" onClick={() => refetch.mutate()}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => (manualCount > 0 ? setOverwriteOpen(true) : refetch.mutate(false))}
+                >
                   <RefreshCw /> 重新获取
                 </Button>
               ) : null}
@@ -820,6 +827,19 @@ function RatesDialog({
           <Button onClick={() => onOpenChange(false)}>完成</Button>
         </DialogFooter>
       </DialogContent>
+
+      <ConfirmDialog
+        open={overwriteOpen}
+        title="覆盖手填的汇率？"
+        description={`本月有 ${manualCount} 个手填的汇率，重新获取会用欧洲央行今天的值覆盖它们。`}
+        confirmLabel="覆盖并更新"
+        busy={refetch.isPending}
+        onCancel={() => setOverwriteOpen(false)}
+        onConfirm={() => {
+          refetch.mutate(true)
+          setOverwriteOpen(false)
+        }}
+      />
     </Dialog>
   )
 }

@@ -85,7 +85,7 @@ func TestRefetchKeepsManualRates(t *testing.T) {
 
 	provider.rates["USD"] = "7.2000"
 	provider.rates["HKD"] = "0.9200"
-	result, err := service.Refetch(ctx, "2026-10")
+	result, err := service.Refetch(ctx, "2026-10", false)
 	if err != nil {
 		t.Fatalf("Refetch: %v", err)
 	}
@@ -131,5 +131,32 @@ func TestFetchLeavesSavedRatesAlone(t *testing.T) {
 	}
 	if rows[0].Rate != "7.0000" {
 		t.Fatalf("stored rate = %s, want the typed 7.0000", rows[0].Rate)
+	}
+}
+
+// A refetch asked to overwrite replaces the hand-typed rate too, which is how
+// the page lets the user hand a month back to the ECB rates.
+func TestRefetchOverwritesManualWhenAsked(t *testing.T) {
+	service, monthly, provider := newServices(t)
+	ctx := context.Background()
+	openAccount(t, monthly, "美股账户", "fund", "USD")
+	if err := service.SetRate(ctx, "2026-10", "USD", "7.0000"); err != nil {
+		t.Fatalf("SetRate: %v", err)
+	}
+	provider.rates["USD"] = "6.6602"
+
+	result, err := service.Refetch(ctx, "2026-10", true)
+	if err != nil {
+		t.Fatalf("Refetch: %v", err)
+	}
+	if len(result.Skipped) != 0 || len(result.Saved) != 1 {
+		t.Fatalf("result = %+v, want the manual rate replaced", result)
+	}
+	rows, err := service.Rates(ctx, "2026-10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows[0].Rate != "6.6602" || rows[0].Source != fx.SourceFrankfurter {
+		t.Fatalf("stored rate = %+v, want the fetched 6.6602", rows[0])
 	}
 }
